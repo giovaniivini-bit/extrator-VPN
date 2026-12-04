@@ -1,0 +1,24 @@
+services:
+  web:
+    build: .
+    environment:
+      EXTRATOR_PUBLIC_ORIGIN: "${EXTRATOR_PUBLIC_ORIGIN:?Defina a origem HTTPS no arquivo .env}"
+    ports:
+      - "127.0.0.1:${EXTRATOR_HOST_PORT:-8768}:8767"
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cpus: 2
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8767/health', timeout=3).close()"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Extrator de fichas</title>
+<style>
+:root {
+  color-scheme: light;
+  --canvas: #f2f5f2;
+  --surface: #fff;
+  --ink: #182b24;
+  --muted: #55685f;
+  --line: #dce6df;
+  --green: #156b50;
+  --green-dark: #0e573f;
+  --green-soft: #edf7f1;
+  --font: "Aptos", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font);
+  color: var(--ink);
+  background: var(--canvas);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+button { font: inherit; }
+button:focus-visible, [tabindex]:focus-visible { outline: 3px solid #57a58a; outline-offset: 3px; }
+main { width: min(1450px, calc(100% - 72px)); margin: 0 auto; padding: 45px 0 52px; }
+.hero { display: flex; gap: 17px; align-items: center; margin-bottom: 32px; }
+.mark { display: grid; gap: 4px; place-content: center; width: 48px; height: 48px; background: #dcefe5; border-radius: 14px; flex: none; }
+.mark i { width: 19px; height: 2px; border-radius: 2px; background: var(--green); }
+.mark i:last-child { width: 12px; }
+h1 { font-size: clamp(27px, 3vw, 37px); line-height: 1.08; letter-spacing: -.045em; margin: 0; }
+.hero p { font-size: 14px; color: var(--muted); margin: 6px 0 0; }
+.workspace { display: grid; grid-template-columns: minmax(265px, 312px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 17px; min-width: 0; box-shadow: 0 2px 5px #243f3108; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px; }
+h2 { font-size: 18px; line-height: 1.18; letter-spacing: -.025em; margin: 0; }
+.count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.upload-body { padding: 0 18px 17px; }
+.drop { display: grid; place-items: center; align-content: center; gap: 8px; min-height: 174px; padding: 17px 12px; border: 1.5px dashed #80ad99; border-radius: 12px; background: #f4faf6; text-align: center; }
+.drop.active { background: #def4e7; border-color: var(--green); }
+.drop[aria-disabled="true"] { opacity: .7; }
+.upload-icon { position: relative; width: 24px; height: 25px; color: var(--green); margin-bottom: 1px; }
+.upload-icon::before { content: ""; position: absolute; left: 11px; top: 1px; width: 2px; height: 14px; background: currentColor; }
+.upload-icon::after { content: ""; position: absolute; width: 8px; height: 8px; top: 1px; left: 7px; border-top: 2px solid; border-left: 2px solid; transform: rotate(45deg); }
+.upload-icon i { position: absolute; inset: auto 2px 2px; height: 8px; border: solid currentColor; border-width: 0 2px 2px; border-radius: 0 0 3px 3px; }
+.drop strong { font-size: 15px; }
+.drop p { font-size: 12px; color: var(--muted); margin: 0 0 3px; }
+.button { min-height: 38px; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 650; cursor: pointer; border: 1px solid transparent; white-space: nowrap; }
+.button.primary { color: #fff; background: var(--green); }
+.button.primary:hover:not(:disabled) { background: var(--green-dark); }
+.button.secondary { color: #224c3b; border-color: #cbdcd2; background: #fff; }
+.button.secondary:hover:not(:disabled) { background: #f0f7f2; }
+.button.quiet { color: var(--muted); background: transparent; padding-inline: 5px; }
+.button.quiet:hover:not(:disabled) { color: var(--ink); text-decoration: underline; }
+.button:disabled { cursor: default; color: #66776f; background: #edf2ee; border-color: transparent; }
+.button.quiet:disabled { background: transparent; opacity: .65; }
+.queue { list-style: none; padding: 0; margin: 13px 0 0; max-height: 208px; overflow: auto; }
+.queue:empty { display: none; }
+.queue li { display: flex; align-items: center; justify-content: space-between; gap: 5px; border-bottom: 1px solid #edf1ee; min-height: 32px; font-size: 12px; padding: 1px 1px 1px 3px; }
+.queue li:last-child { border-bottom: none; }
+.file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remove { flex: none; color: #5f7267; background: transparent; border: 0; border-radius: 5px; font-size: 17px; width: 28px; height: 28px; cursor: pointer; }
+.remove:hover:not(:disabled) { background: #eff4f0; color: #152b21; }
+.remove:disabled { opacity: .4; cursor: default; }
+.upload-actions { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 15px; }
+progress { display: block; width: 100%; height: 7px; margin-top: 13px; border: none; accent-color: var(--green); }
+progress::-webkit-progress-bar { background: #ebf0ec; border-radius: 8px; }
+progress::-webkit-progress-value { background: var(--green); border-radius: 8px; }
+.status { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; margin: 8px 0 0; }
+.results-head { border-bottom: 1px solid var(--line); min-height: 79px; }
+.results-head p { color: var(--muted); font-size: 12px; margin: 5px 0 0; }
+.feedback { color: var(--green-dark); font-size: 13px; padding: 9px 20px; margin: 0; border-bottom: 1px solid var(--line); background: var(--green-soft); }
+.feedback.error { color: #853917; background: #fff7ef; }
+.issues { padding: 13px 16px; margin: 14px; border: 1px solid #eed9bf; border-radius: 9px; color: #743c1f; background: #fff9f1; font-size: 13px; }
+.issues strong { display: block; }
+.issues ul { max-height: 124px; overflow: auto; margin: 6px 0 0; padding-left: 19px; overflow-wrap: anywhere; }
+.table-wrap { overflow: auto; max-height: min(64vh, 580px); scrollbar-color: #bacdc0 #f5f8f5; }
+.table-wrap:focus-visible { outline-offset: -3px; }
+table { width: 100%; min-width: 490px; border-spacing: 0; table-layout: fixed; font-size: 14px; text-align: left; }
+col.code { width: 24%; }
+col.field { width: 24%; }
+thead th { position: sticky; top: 0; z-index: 1; background: #eff5f0; color: #40584c; padding: 11px 16px; font-size: 12px; font-weight: 700; letter-spacing: .015em; border-bottom: 1px solid var(--line); }
+thead th:not(:last-child), tbody td:not(:last-child) { border-right: 1px solid var(--line); }
+tbody td { padding: 13px 16px; vertical-align: top; overflow-wrap: anywhere; border-bottom: 1px solid #e7eee9; }
+tbody tr:nth-child(even) { background: #f8faf8; }
+tbody tr:hover { background: #eff8f2; }
+tbody td:first-child { font-weight: 650; color: #163f31; }
+tbody td:nth-child(-n+2) { font-feature-settings: "tnum"; font-variant-numeric: tabular-nums; }
+.empty { display: grid; place-items: center; align-content: center; gap: 5px; min-height: 260px; padding: 20px; color: var(--muted); text-align: center; }
+.empty strong { color: var(--ink); font-size: 16px; }
+.empty p { font-size: 13px; margin: 0; }
+.empty-lines { display: grid; gap: 4px; margin-bottom: 7px; width: 40px; padding: 8px; border: 1px solid #dce8df; border-radius: 8px; background: #f2f7f3; }
+.empty-lines i { height: 2px; background: #9db7a7; border-radius: 10px; }
+.empty-lines i:last-child { width: 65%; }
+.result-foot { min-height: 40px; padding: 12px 20px; color: var(--muted); font-size: 12px; margin: 0; }
+@media (max-width: 880px) {
+  main { width: calc(100% - 36px); padding-top: 29px; }
+  .workspace { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .upload-body { padding-bottom: 13px; }
+  .drop { min-height: 145px; }
+}
+@media (max-width: 600px) {
+  table { min-width: 360px; font-size: 12px; }
+  col.code { width: 29%; }
+  col.field { width: 26%; }
+  thead th, tbody td { padding-inline: 9px; }
+  tbody td:first-child { white-space: nowrap; }
+}
+@media (max-width: 480px) {
+  main { width: calc(100% - 24px); padding-top: 21px; }
+  .hero { margin-bottom: 19px; }
+  .panel-head, .result-foot { padding-inline: 13px; }
+  .upload-body { padding-inline: 12px; }
+  .table-wrap { max-height: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <div>
+      <h1>Extrator de fichas</h1>
+      <p>Transforme fichas técnicas em linhas prontas para colar no Excel.</p>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <section class="panel" aria-labelledby="lote">
+      <div class="panel-head">
+        <h2 id="lote">Fichas do lote</h2>
+        <span class="count" id="count">0 / 200 imagens</span>
+      </div>
+      <div class="upload-body">
+        <div id="drop" class="drop">
+          <span class="upload-icon" aria-hidden="true"><i></i></span>
+          <strong>Arraste as fichas aqui</strong>
+          <p>JPG, PNG, BMP ou TIFF</p>
+          <button id="select" class="button secondary" type="button">Escolher imagens</button>
+          <input id="files" type="file" accept=".jpg,.jpeg,.png,.bmp,.tif,.tiff" multiple hidden>
+        </div>
+        <ul id="queue" class="queue" aria-label="Imagens selecionadas"></ul>
+        <div class="upload-actions">
+          <button id="clear" class="button quiet" type="button" disabled>Limpar lote</button>
+          <button id="generate" class="button primary" type="button" disabled>Gerar texto</button>
+        </div>
+        <progress id="progress" value="0" max="1" aria-label="Processamento do lote" hidden></progress>
+        <p id="status" class="status" role="status" hidden></p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="result-title">
+      <div class="panel-head results-head">
+        <div>
+          <h2 id="result-title">Resultado do lote</h2>
+          <p>Ordem decrescente por código do produto</p>
+        </div>
+        <button id="copyAll" class="button primary" type="button" disabled>Copiar tudo</button>
+      </div>
+      <p id="copyStatus" class="feedback" role="status" hidden></p>
+      <div id="issues" class="issues" hidden>
+        <strong>Confira as fichas que ficaram pendentes.</strong>
+        <ul id="issueList"></ul>
+      </div>
+      <div id="empty" class="empty">
+        <span class="empty-lines" aria-hidden="true"><i></i><i></i><i></i></span>
+        <strong>Nenhum texto gerado</strong>
+        <p>Adicione as imagens e clique em Gerar texto.</p>
+      </div>
+      <div id="tableWrap" class="table-wrap" tabindex="0" aria-label="Resultados" hidden>
+        <table aria-labelledby="result-title">
+          <colgroup><col class="code"><col class="field"><col></colgroup>
+          <thead><tr><th scope="col" aria-sort="descending">Código</th><th scope="col">Campo 2</th><th scope="col">Descrição</th></tr></thead>
+          <tbody id="results"></tbody>
+        </table>
+      </div>
+      <p class="result-foot" id="resultFoot" hidden></p>
+    </section>
+  </div>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const queue = [];
+const limit = 200;
+const maxBytes = 30 * 1024 * 1024;
+const fileTypes = /\.(?:jpe?g|png|bmp|tiff?)$/i;
+const collator = new Intl.Collator('pt-BR', {numeric:true});
+let busy = false;
+let clipboardText = '';
+
+function message(id, value) {
+  const element = byId(id);
+  element.textContent = value;
+  element.hidden = !value;
+}
+
+function resetOutput() {
+  clipboardText = '';
+  byId('copyAll').disabled = true;
+  byId('results').replaceChildren();
+  byId('issueList').replaceChildren();
+  for (const id of ['tableWrap', 'issues', 'resultFoot']) byId(id).hidden = true;
+  byId('empty').hidden = false;
+  byId('progress').hidden = true;
+  message('copyStatus', '');
+}
+
+function renderQueue() {
+  byId('queue').replaceChildren(...queue.map((file, index) => {
+    const item = document.createElement('li');
+    const title = document.createElement('span');
+    title.className = 'file';
+    title.textContent = file.name;
+    title.title = file.name;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', 'Remover ' + file.name);
+    remove.disabled = busy;
+    remove.onclick = () => {
+      queue.splice(index, 1);
+      resetOutput();
+      renderQueue();
+      message('status', '');
+    };
+    item.append(title, remove);
+    return item;
+  }));
+  byId('count').textContent = queue.length + ' / ' + limit + ' imagens';
+  for (const id of ['generate', 'clear']) byId(id).disabled = busy || !queue.length;
+  byId('select').disabled = busy;
+  byId('drop').setAttribute('aria-disabled', String(busy));
+}
+
+function add(files) {
+  if (busy) return;
+  let ignored = 0;
+  let added = 0;
+  for (const file of files) {
+    if (queue.length === limit || !fileTypes.test(file.name) || !file.size || file.size > maxBytes) {
+      ignored++;
+      continue;
+    }
+    queue.push(file);
+    added++;
+  }
+  if (added) resetOutput();
+  renderQueue();
+  message('status', ignored ? ignored + ' arquivo(s) fora do formato, tamanho ou limite do lote.' : '');
+}
+
+const drop = byId('drop');
+drop.ondragover = event => {
+  event.preventDefault();
+  event.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+  if (!busy) drop.classList.add('active');
+};
+drop.ondragleave = event => {
+  if (!drop.contains(event.relatedTarget)) drop.classList.remove('active');
+};
+drop.ondrop = event => {
+  event.preventDefault();
+  drop.classList.remove('active');
+  add(event.dataTransfer.files);
+};
+for (const action of ['dragover', 'drop']) {
+  document.addEventListener(action, event => {
+    if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+  });
+}
+byId('select').onclick = () => byId('files').click();
+byId('files').onchange = event => {
+  add(event.target.files);
+  event.target.value = '';
+};
+byId('clear').onclick = () => {
+  queue.length = 0;
+  resetOutput();
+  renderQueue();
+  message('status', '');
+};
+
+function cells(row) {
+  return [row.code, row.vpn, row.description];
+}
+
+function renderResults(complete, issues) {
+  complete.sort((a,b) => collator.compare(b.code, a.code));
+  const values = complete.map(cells);
+  byId('results').replaceChildren(...values.map(row => {
+    const tr = document.createElement('tr');
+    for (const value of row) {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      tr.append(cell);
+    }
+    return tr;
+  }));
+  byId('issueList').replaceChildren(...issues.map(issue => {
+    const item = document.createElement('li');
+    item.textContent = issue;
+    return item;
+  }));
+
+  byId('tableWrap').hidden = !values.length;
+  byId('empty').hidden = Boolean(values.length || issues.length);
+  byId('issues').hidden = !issues.length;
+  message('resultFoot', values.length ? values.length + ' ' + (values.length === 1 ? 'ficha' : 'fichas') : '');
+  clipboardText = issues.length ? '' : values.map(row => row.map(value => value.replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
+  byId('copyAll').disabled = !clipboardText;
+}
+
+function copyFallback(value) {
+  const field = document.createElement('textarea');
+  const active = document.activeElement;
+  field.value = value;
+  field.readOnly = true;
+  field.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0';
+  document.body.append(field);
+  try {
+    field.select();
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    active?.focus();
+  }
+}
+
+byId('copyAll').onclick = async () => {
+  const value = clipboardText;
+  if (!value) return;
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(value);
+    copied = true;
+  } catch {
+    if (value !== clipboardText) return;
+    copied = copyFallback(value);
+  }
+  if (value !== clipboardText) return;
+  byId('copyStatus').classList.toggle('error', !copied);
+  message('copyStatus', copied
+    ? 'Lote copiado. No Excel, cole na primeira célula de destino.'
+    : 'O navegador bloqueou a cópia. Tente abrir o app no Chrome ou Edge.');
+};
+
+byId('generate').onclick = async () => {
+  if (busy || !queue.length) return;
+  busy = true;
+  resetOutput();
+  renderQueue();
+  const progress = byId('progress');
+  progress.max = queue.length;
+  progress.value = 0;
+  progress.hidden = false;
+  const complete = [];
+  const issues = [];
+  try {
+    for (const [index,file] of queue.entries()) {
+      message('status', 'Processando ' + (index + 1) + ' de ' + queue.length + ' · ' + file.name);
+      try {
+        const response = await fetch('/ocr', {
+          method:'POST',
+          headers:{'Content-Type':'application/octet-stream','X-Ficha-Name':encodeURIComponent(file.name)},
+          body:file
+        });
+        const row = await response.json();
+        if (!response.ok || row.missing?.length || !row.code || typeof row.vpn !== 'string' || !row.description) {
+          issues.push(file.name + ' — ' + (row.error || row.missing?.join(', ') || 'leitura incompleta'));
+        } else {
+          complete.push(row);
+        }
+      } catch {
+        issues.push(file.name + ' — serviço de leitura indisponível');
+      }
+      progress.value = index + 1;
+    }
+    renderResults(complete, issues);
+    message('status', complete.length + ' de ' + queue.length + (queue.length === 1 ? ' ficha convertida.' : ' fichas convertidas.'));
+  } finally {
+    busy = false;
+    renderQueue();
+  }
+};
+</script>
+</body>
+</html>
