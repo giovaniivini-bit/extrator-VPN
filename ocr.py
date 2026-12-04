@@ -18,6 +18,7 @@ if os.name == "nt":
 
 CODE = re.compile(r"\b(\d{2})\s*[.,]\s*(\d{2})\s*[.,]\s*(\d{2})\s*[.,]\s*(\d{4}[A-Z]?)\b", re.I)
 VPN = re.compile(r"20(?:26|27)\s*[-–—]\s*\d+(?:\s*[-–—]\s*\d+)+")
+IMAGE_FORMATS = ("JPEG", "PNG", "BMP", "TIFF")
 LAYOUT = {
     "header": (.69, .007, .991, .145),
     "vpn": (.70, .055, .991, .093),
@@ -43,8 +44,8 @@ class SheetReader:
         self.engine = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
 
     def read(self, data, filename):
-        with Image.open(BytesIO(data)) as source:
-            if source.format not in {"JPEG", "PNG", "BMP", "TIFF"} or source.width * source.height > 24_000_000:
+        with Image.open(BytesIO(data), formats=IMAGE_FORMATS) as source:
+            if source.width * source.height > 24_000_000:
                 raise ValueError("Formato ou dimensões fora do limite.")
             image = np.asarray(ImageOps.exif_transpose(source).convert("RGB"))
         if min(image.shape[:2]) < 140:
@@ -205,8 +206,9 @@ class SheetReader:
                     ["tesseract", "stdin", "stdout", "-l", "por", "--psm", "7", "--dpi", "150"],
                     input=buffer.getvalue(), capture_output=True, check=True, timeout=12,
                 )
-            except subprocess.SubprocessError as error:
-                raise OSError("A segunda leitura do OCR falhou.") from error
+            except (OSError, subprocess.SubprocessError) as error:
+                print(f"Segunda leitura do OCR indisponível ({type(error).__name__}).", flush=True)
+                return Reading("", 0)
             text = result.stdout.decode("utf-8", errors="replace").strip()
         return Reading(text, .77)
 

@@ -63,7 +63,7 @@ class App(BaseHTTPRequestHandler):
             return
         if not self.server.ocr_slots.acquire(blocking=False):
             self.send_content(503, "application/json; charset=utf-8",
-                              '{"error":"Extrator ocupado. Tente novamente em instantes."}'.encode())
+                              '{"code":"busy","error":"Extrator ocupado. Tente novamente em instantes."}'.encode())
             return
         try:
             self.read_image(size)

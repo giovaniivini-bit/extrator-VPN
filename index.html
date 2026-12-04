@@ -349,6 +349,20 @@ byId('copyAll').onclick = async () => {
     : 'O navegador bloqueou a cópia. Tente abrir o app no Chrome ou Edge.');
 };
 
+async function readFile(file) {
+  const waits = [0, 1000, 2000, 4000];
+  for (const [attempt, wait] of waits.entries()) {
+    if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+    const response = await fetch('/ocr', {
+      method:'POST',
+      headers:{'Content-Type':'application/octet-stream','X-Ficha-Name':encodeURIComponent(file.name)},
+      body:file
+    });
+    const row = await response.json();
+    if (response.status !== 503 || row.code !== 'busy' || attempt === waits.length - 1) return {response, row};
+  }
+}
+
 byId('generate').onclick = async () => {
   if (busy || !queue.length) return;
   busy = true;
@@ -364,12 +378,7 @@ byId('generate').onclick = async () => {
     for (const [index,file] of queue.entries()) {
       message('status', 'Processando ' + (index + 1) + ' de ' + queue.length + ' · ' + file.name);
       try {
-        const response = await fetch('/ocr', {
-          method:'POST',
-          headers:{'Content-Type':'application/octet-stream','X-Ficha-Name':encodeURIComponent(file.name)},
-          body:file
-        });
-        const row = await response.json();
+        const {response, row} = await readFile(file);
         if (!response.ok || row.missing?.length || !row.code || typeof row.vpn !== 'string' || !row.description) {
           issues.push(file.name + ' — ' + (row.error || row.missing?.join(', ') || 'leitura incompleta'));
         } else {
