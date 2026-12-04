@@ -43,7 +43,7 @@ class SheetReader:
     def __init__(self):
         self.engine = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
 
-    def read(self, data, filename):
+    def read(self, data, filename, review=False):
         with Image.open(BytesIO(data), formats=IMAGE_FORMATS) as source:
             if source.width * source.height > 24_000_000:
                 raise ValueError("Formato ou dimensões fora do limite.")
@@ -51,9 +51,9 @@ class SheetReader:
         if min(image.shape[:2]) < 140:
             raise ValueError("Imagem pequena demais para ler a ficha.")
         with ENGINE_LOCK:
-            return self.read_fields(image, filename)
+            return self.read_fields(image, filename, review)
 
-    def read_fields(self, image, filename):
+    def read_fields(self, image, filename, review=False):
         header = crop(image, LAYOUT["header"])
         vpn_area = crop(image, LAYOUT["vpn"])
         neutral_header = np.max(header, axis=2)
@@ -69,6 +69,11 @@ class SheetReader:
             code = next(iter(code_options))
         else:
             code = ""
+        if review and not code:
+            tight = crop(image, (.74, .009, .995, .063))
+            readings = self.rapid(tight) + [self.secondary(tight)]
+            readings += [item for item in h1 + h2 if item.y < .42]
+            code = reviewed_code(readings, file_code)
 
         # Decide from the pixels before OCR. A recognizer can emit letters
         # even for a clean white field, which is a valid empty value.
@@ -246,6 +251,21 @@ def blank_field(image):
     differences = np.max(np.abs(image.astype(np.int16) - background), axis=2)
     # Allow up to two stray pixels without interpreting visible strokes as blank.
     return background >= 235 and np.count_nonzero(differences > 12) <= 2
+
+
+def reviewed_code(readings, filename_code):
+    texts = [re.sub(r"\s+", "", item.text) for item in readings if item.score >= .72]
+    options = {normalize_code(text, full=True) for text in texts}
+    options.discard("")
+    if filename_code in options or (not filename_code and len(options) == 1):
+        return filename_code or next(iter(options))
+    if filename_code.endswith("I") and not (options - {filename_code[:-1] + "L"}):
+        # Some typefaces render I almost identically to lowercase l or 1.
+        # Require the entire numeric reference and the ambiguous final glyph.
+        aliases = {filename_code[:-1] + suffix for suffix in ("l", "1")}
+        if aliases.intersection(texts):
+            return filename_code
+    return ""
 
 
 def normalize_code(text, full=False):

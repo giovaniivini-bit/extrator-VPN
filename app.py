@@ -43,7 +43,7 @@ class App(BaseHTTPRequestHandler):
         self.send_content(200, "text/html; charset=utf-8", (ROOT / "index.html").read_bytes())
 
     def do_POST(self):
-        if self.path != "/ocr":
+        if self.path not in ("/ocr", "/ocr?review=code"):
             self.send_error(404)
             return
         origin = PUBLIC_ORIGIN or f"http://127.0.0.1:{self.server.server_port}"
@@ -84,7 +84,7 @@ class App(BaseHTTPRequestHandler):
                 self.send_content(503, "application/json; charset=utf-8",
                                   '{"error":"O extrator de texto não iniciou."}'.encode())
                 return
-            data = reader.read(body, filename)
+            data = reader.read(body, filename, review=self.path == "/ocr?review=code")
             status = 200
         except (UnidentifiedImageError, Image.DecompressionBombError, ValueError, OSError) as error:
             print(f"OCR: {error}", flush=True)

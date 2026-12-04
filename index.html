@@ -361,11 +361,11 @@ byId('copyAll').onclick = async () => {
     : 'O navegador bloqueou a cópia automática. Pressione Ctrl+C para copiar o texto selecionado.');
 };
 
-async function readFile(file) {
+async function readFile(file, review = false) {
   const waits = [0, 1000, 2000, 4000];
   for (const [attempt, wait] of waits.entries()) {
     if (wait) await new Promise(resolve => setTimeout(resolve, wait));
-    const response = await fetch('/ocr', {
+    const response = await fetch(review ? '/ocr?review=code' : '/ocr', {
       method:'POST',
       headers:{'Content-Type':'application/octet-stream','X-Ficha-Name':encodeURIComponent(file.name)},
       body:file
@@ -386,12 +386,16 @@ byId('generate').onclick = async () => {
   progress.hidden = false;
   const complete = [];
   const issues = [];
+  const review = [];
   try {
     for (const [index,file] of queue.entries()) {
       message('status', 'Processando ' + (index + 1) + ' de ' + queue.length + ' · ' + file.name);
       try {
         const {response, row} = await readFile(file);
-        if (!response.ok || row.missing?.length || !row.code || typeof row.vpn !== 'string' || !row.description) {
+        if (response.ok && row.missing?.length === 1 && row.missing[0] === 'Código'
+            && typeof row.vpn === 'string' && row.description) {
+          review.push({file, row});
+        } else if (!response.ok || row.missing?.length || !row.code || typeof row.vpn !== 'string' || !row.description) {
           issues.push(file.name + ' — ' + (row.error || row.missing?.join(', ') || 'leitura incompleta'));
         } else {
           complete.push(row);
@@ -400,6 +404,19 @@ byId('generate').onclick = async () => {
         issues.push(file.name + ' — serviço de leitura indisponível');
       }
       progress.value = index + 1;
+    }
+    for (const [index, {file, row}] of review.entries()) {
+      message('status', 'Revisando código ' + (index + 1) + ' de ' + review.length + ' · ' + file.name);
+      try {
+        const result = await readFile(file, true);
+        if (result.response.ok && result.row.code) {
+          complete.push({...row, code: result.row.code});
+          continue;
+        }
+      } catch {
+        // Keep the pending file visible if the review request fails.
+      }
+      issues.push(file.name + ' — Código');
     }
     renderResults(complete, issues);
     message('status', complete.length + ' de ' + queue.length + (queue.length === 1 ? ' ficha convertida.' : ' fichas convertidas.'));
