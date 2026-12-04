@@ -56,9 +56,6 @@ class SheetReader:
     def read_fields(self, image, filename):
         header = crop(image, LAYOUT["header"])
         vpn_area = crop(image, LAYOUT["vpn"])
-        red, green, blue = vpn_area.astype(np.int16).transpose(2, 0, 1)
-        is_red = (red - green > 28) & (red - blue > 28)
-        red_text = np.where(is_red, 0, 255).astype(np.uint8)
         neutral_header = np.max(header, axis=2)
         h1 = self.rapid(neutral_header)
         h2 = self.rapid(header)
@@ -73,9 +70,28 @@ class SheetReader:
         else:
             code = ""
 
+        # Decide from the pixels before OCR. A recognizer can emit letters
+        # even for a clean white field, which is a valid empty value.
+        empty_vpn = blank_field(vpn_area)
+        vpn = "" if empty_vpn else self.read_vpn(image, vpn_area, h2)
+        description = self.description(image)
+        fields = {"code": code, "vpn": vpn, "description": description}
+        fields["missing"] = [
+            name for key, name in (
+                ("code", "Código"), ("description", "Descrição")
+            ) if not fields[key]
+        ]
+        if not vpn and not empty_vpn:
+            fields["missing"].append("VPN")
+        return fields
+
+    def read_vpn(self, image, vpn_area, header_readings):
         # A red isolate avoids nearby product numbers and blue annotations.
+        red, green, blue = vpn_area.astype(np.int16).transpose(2, 0, 1)
+        is_red = (red - green > 28) & (red - blue > 28)
+        red_text = np.where(is_red, 0, 255).astype(np.uint8)
         red_readings = self.rapid(red_text)
-        raw_readings = self.rapid(vpn_area) + [row for row in h2 if .35 <= row.y <= .62]
+        raw_readings = self.rapid(vpn_area) + [row for row in header_readings if .35 <= row.y <= .62]
         field_readings = red_readings + raw_readings
         vpn = agreed(red_readings, raw_readings, normalize_vpn)
         has_words = any(re.search(r"[^\W\d_]{2,}", row.text) for row in field_readings if row.score >= .76)
@@ -90,20 +106,7 @@ class SheetReader:
                 vpn = agreed(fallback, field_readings, normalize_vpn)
             if not vpn:
                 vpn = self.colored_label(crop(image, LAYOUT["vpn_colored"]))
-
-        description = self.description(image)
-        fields = {"code": code, "vpn": vpn, "description": description}
-        fields["missing"] = [
-            name for key, name in (
-                ("code", "Código"), ("description", "Descrição")
-            ) if not fields[key]
-        ]
-        # A clean, unprinted field is a valid empty value. Visible ink without
-        # a reliable transcription remains a pending read.
-        empty_vpn = not field_readings and blank_field(vpn_area)
-        if not vpn and not empty_vpn:
-            fields["missing"].append("VPN")
-        return fields
+        return vpn
 
     def vpn_label(self, area, raw_readings, native):
         red, green, blue = area.astype(np.int16).transpose(2, 0, 1)
