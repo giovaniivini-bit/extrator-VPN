@@ -341,11 +341,30 @@ byId('copyAll').onclick = async () => {
   if (!value) return;
   let copied = false;
   try {
-    await navigator.clipboard.writeText(value);
+    if (navigator.clipboard.write && typeof ClipboardItem === 'function') {
+      const table = document.createElement('table');
+      table.style.borderCollapse = 'collapse';
+      table.append(byId('results').cloneNode(true));
+      for (const cell of table.querySelectorAll('td')) {
+        cell.style.cssText = 'border:1px solid #aebfb4;padding:6px 10px;text-align:left;mso-number-format:"\\@"';
+      }
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([table.outerHTML], {type:'text/html'}),
+        'text/plain': new Blob([value], {type:'text/plain'})
+      })]);
+    } else {
+      await navigator.clipboard.writeText(value);
+    }
     copied = true;
   } catch {
     if (value !== clipboardText) return;
-    copied = copyFallback(value);
+    try {
+      await navigator.clipboard.writeText(value);
+      copied = true;
+    } catch {
+      if (value !== clipboardText) return;
+      copied = copyFallback(value);
+    }
   }
   if (value !== clipboardText) return;
   const manual = byId('manualCopy');
