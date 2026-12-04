@@ -72,7 +72,11 @@ class SheetReader:
 
         # Decide from the pixels before OCR. A recognizer can emit letters
         # even for a clean white field, which is a valid empty value.
-        empty_vpn = blank_field(vpn_area)
+        # The large product code can leave a few pixels at the very top.
+        # Keep colored text there, but do not read those dark fragments as VPN.
+        inner_field = crop(image, (.70, .060, .991, .093))
+        tint = np.ptp(vpn_area, axis=2)
+        empty_vpn = blank_field(vpn_area) or (blank_field(inner_field) and np.count_nonzero(tint > 28) <= 2)
         vpn = "" if empty_vpn else self.read_vpn(image, vpn_area, h2)
         description = self.description(image)
         fields = {"code": code, "vpn": vpn, "description": description}
@@ -99,6 +103,15 @@ class SheetReader:
             native = self.secondary(vpn_area)
             if has_words or not normalize_vpn(native.text):
                 label = self.vpn_label(vpn_area, field_readings, native)
+                # A full-color pass may join words that the red mask separates.
+                for red_reading in red_readings:
+                    compact = "".join(label_key(red_reading.text).split())
+                    if (red_reading.score >= .76 and " " in red_reading.text.strip()
+                            and not normalize_vpn(red_reading.text)
+                            and any(other.score >= .76 and "".join(label_key(other.text).split()) == compact
+                                    for other in raw_readings + [native])):
+                        label = " ".join(red_reading.text.split())
+                        break
                 if label:
                     vpn = label
             if not vpn:

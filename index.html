@@ -160,6 +160,8 @@ tbody td:nth-child(-n+2) { font-feature-settings: "tnum"; font-variant-numeric: 
         <button id="copyAll" class="button primary" type="button" disabled>Copiar tudo</button>
       </div>
       <p id="copyStatus" class="feedback" role="status" hidden></p>
+      <textarea id="manualCopy" aria-label="Texto pronto para copiar" readonly hidden
+                style="display:block;width:calc(100% - 28px);margin:14px;font:inherit" rows="4"></textarea>
       <div id="issues" class="issues" hidden>
         <strong>Confira as fichas que ficaram pendentes.</strong>
         <ul id="issueList"></ul>
@@ -198,6 +200,8 @@ function message(id, value) {
 
 function resetOutput() {
   clipboardText = '';
+  byId('manualCopy').hidden = true;
+  byId('copyAll').textContent = 'Copiar tudo';
   byId('copyAll').disabled = true;
   byId('results').replaceChildren();
   byId('issueList').replaceChildren();
@@ -309,7 +313,8 @@ function renderResults(complete, issues) {
   byId('empty').hidden = Boolean(values.length || issues.length);
   byId('issues').hidden = !issues.length;
   message('resultFoot', values.length ? values.length + ' ' + (values.length === 1 ? 'ficha' : 'fichas') : '');
-  clipboardText = issues.length ? '' : values.map(row => row.map(value => value.replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
+  clipboardText = values.map(row => row.map(value => value.replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
+  byId('copyAll').textContent = issues.length && clipboardText ? 'Copiar resultados' : 'Copiar tudo';
   byId('copyAll').disabled = !clipboardText;
 }
 
@@ -343,10 +348,17 @@ byId('copyAll').onclick = async () => {
     copied = copyFallback(value);
   }
   if (value !== clipboardText) return;
+  const manual = byId('manualCopy');
+  manual.hidden = copied;
+  if (!copied) {
+    manual.value = value;
+    manual.focus();
+    manual.select();
+  }
   byId('copyStatus').classList.toggle('error', !copied);
   message('copyStatus', copied
-    ? 'Lote copiado. No Excel, cole na primeira célula de destino.'
-    : 'O navegador bloqueou a cópia. Tente abrir o app no Chrome ou Edge.');
+    ? 'Resultados copiados. No Excel, cole na primeira célula de destino.'
+    : 'O navegador bloqueou a cópia automática. Pressione Ctrl+C para copiar o texto selecionado.');
 };
 
 async function readFile(file) {
